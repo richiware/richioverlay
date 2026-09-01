@@ -1,4 +1,4 @@
-# Copyright 2025-2026 Gentoo Authors
+# Copyright 1999-2026 Gentoo Authors
 # Distributed under the terms of the GNU General Public License v2
 
 EAPI=8
@@ -19,11 +19,21 @@ EAPI=8
 CRATES="
 "
 
+# Mirrors every "source = git+..." entry in codex-rs/Cargo.lock. Diff this block
+# against that file on every bump; an entry the lock no longer references only
+# costs a pointless fetch, but a stale rev is silent here. src_prepare rewrites
+# [patch.crates-io] as "path = <unpacked dir>", and a path carries no revision,
+# so cargo never reports "can't checkout <repo>#<rev>" -- it just compiles the
+# previous release's source. That surfaces much later as unrelated-looking
+# errors in a consumer crate: 0.148.0 with the 0.147.0 crossterm failed with
+# E0425/E0433 in codex-tui for discard_buffered_input, buffer_input and
+# InputDiscardStatus, all added by the fork after f69a4a04.
+# Upstream moved crossterm from nornagon to openai-oss-forks in 0.147.0 and
+# dropped its ratatui fork back to crates.io.
 declare -A GIT_CRATES=(
-	[crossterm]='https://github.com/nornagon/crossterm;87db8bfa6dc99427fd3b071681b07fc31c6ce995;crossterm-%commit%'
+	[crossterm]='https://github.com/openai-oss-forks/crossterm;45fecb9508105988f42fe6ff0441783ed3717f92;crossterm-%commit%'
 	[nucleo-matcher]='https://github.com/helix-editor/nucleo;4253de9faabb4e5c6d81d946a5e35a90f87347ee;nucleo-%commit%/matcher'
 	[nucleo]='https://github.com/helix-editor/nucleo;4253de9faabb4e5c6d81d946a5e35a90f87347ee;nucleo-%commit%'
-	[ratatui]='https://github.com/nornagon/ratatui;9b2ad1298408c45918ee9f8241a6f95498cdbed2;ratatui-%commit%'
 	[runfiles]='https://github.com/dzbarsky/rules_rust;b56cbaa8465e74127f1ea216f813cd377295ad81;rules_rust-%commit%/rust/runfiles'
 	[tokio-tungstenite]='https://github.com/openai-oss-forks/tokio-tungstenite;0e5b2d73aa18dd9f0a50ee9ff199d5aef7594186;tokio-tungstenite-%commit%'
 	[tungstenite]='https://github.com/openai-oss-forks/tungstenite-rs;4fffad30fe373adbdcffab9545e9e9bf4f2fc19f;tungstenite-rs-%commit%'
@@ -31,13 +41,22 @@ declare -A GIT_CRATES=(
 
 RUST_MIN_VER="1.95.0"
 
+# Tag of the crate tarball published by the crate-dist fork
+# (gentoo-zh-drafts/codex); it tracks the upstream release for this version.
+# It MUST be bumped alongside PV whenever a tarball exists for the new tag:
+# leaving it behind vendors the previous release's crates and cargo then dies on
+# whichever dependency moved ("failed to select a version for the requirement").
+# Only pin it to an older tag when upstream published no tarball AND the two
+# Cargo.lock files are byte-identical.
+# Pinned to rust-v0.150.0: the crate-dist fork published no tarball for
+# rust-v0.150.1 and codex-rs/Cargo.lock is byte-identical between the two tags
+# (sha256 beb9a924bf01f03ecfa9fedbf50a602cbaa5399df5cbe57e2d6bd40529e055a6).
+MY_CRATES_TAG="rust-v0.150.0"
+
 # python3 .github/scripts/rusty_v8_bazel.py resolved-v8-crate-version
-RUSTY_V8_TAG="149.2.0"
+RUSTY_V8_TAG="147.4.0"
 
-inherit cargo check-reqs toolchain-funcs
-
-CHECKREQS_MEMORY="15G"
-CHECKREQS_DISK_BUILD="20G"
+inherit cargo
 
 DESCRIPTION="Codex CLI - OpenAI's AI-powered coding agent"
 HOMEPAGE="https://github.com/openai/codex"
@@ -47,7 +66,7 @@ HOMEPAGE="https://github.com/openai/codex"
 # See .github/workflows/crates.yml for the generation process.
 SRC_URI="
 	https://github.com/openai/${PN}/archive/rust-v${PV}.tar.gz -> ${P}.tar.gz
-	https://github.com/gentoo-zh-drafts/codex/releases/download/rust-v${PV}/codex-rust-v${PV}-crates.tar.xz
+	https://github.com/gentoo-zh-drafts/codex/releases/download/${MY_CRATES_TAG}/codex-${MY_CRATES_TAG}-crates.tar.xz -> ${PN}-${MY_CRATES_TAG}-crates.tar.xz
 	amd64? (
 		https://github.com/openai/codex/releases/download/rusty-v8-v${RUSTY_V8_TAG}/librusty_v8_release_x86_64-unknown-linux-musl.a.gz
 			-> rusty_v8_${RUSTY_V8_TAG}_librusty_v8_release_x86_64-unknown-linux-musl.a.gz
@@ -86,20 +105,6 @@ BDEPEND="virtual/pkgconfig"
 # rust does not use *FLAGS from make.conf, silence portage warning
 QA_FLAGS_IGNORED="usr/bin/${PN}"
 
-pkg_pretend() {
-	check-reqs_pkg_pretend
-}
-
-pkg_setup() {
-	check-reqs_pkg_setup
-	rust_pkg_setup
-	if tc-is-lto; then
-		export CARGO_PROFILE_RELEASE_LTO=thin
-	else
-		export CARGO_PROFILE_RELEASE_LTO=false
-	fi
-}
-
 gen_git_crate_dir() {
 	# https://github.com/gentoo/gentoo/blob/b09dd88412fe2d5eee5a8891e08bfa2d67848da3/eclass/cargo.eclass#L442
 	IFS=';' read -r crate_uri commit crate_dir <<<"${GIT_CRATES[$1]}"
@@ -124,7 +129,6 @@ src_prepare() {
 
 	[patch.crates-io]
 	crossterm = { path = "$(gen_git_crate_dir crossterm)" }
-	ratatui = { path = "$(gen_git_crate_dir ratatui)" }
 	tokio-tungstenite = { path = "$(gen_git_crate_dir tokio-tungstenite)" }
 	tungstenite = { path = "$(gen_git_crate_dir tungstenite)" }
 	EOF
@@ -134,9 +138,6 @@ src_compile() {
 	local rusty_v8_triple
 	use amd64 && rusty_v8_triple=x86_64-unknown-linux-musl
 	use arm64 && rusty_v8_triple=aarch64-unknown-linux-musl
-
-	# codex-core trait resolution overflows rustc's default 8MiB stack
-	export RUST_MIN_STACK=16777216
 
 	RUSTY_V8_ARCHIVE="${DISTDIR}/rusty_v8_${RUSTY_V8_TAG}_librusty_v8_release_${rusty_v8_triple}.a.gz" \
 	RUSTY_V8_SRC_BINDING_PATH="${DISTDIR}/rusty_v8_${RUSTY_V8_TAG}_src_binding_release_${rusty_v8_triple}.rs" \
