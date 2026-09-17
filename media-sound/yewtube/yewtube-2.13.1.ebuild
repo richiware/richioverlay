@@ -4,7 +4,7 @@
 EAPI=8
 
 DISTUTILS_USE_PEP517=setuptools
-PYTHON_COMPAT=(python3_{10..14})
+PYTHON_COMPAT=(python3_{10..13})
 inherit distutils-r1
 
 DESCRIPTION="Terminal-based YouTube player and downloader"
@@ -26,8 +26,7 @@ IUSE="+mpris"
 RDEPEND="
 	dev-python/requests[${PYTHON_USEDEP}]
 	dev-python/pyreadline[${PYTHON_USEDEP}]
-	dev-python/pyperclip[${PYTHON_USEDEP}]
-	>=dev-python/youtube-search-python-1.6.5[${PYTHON_USEDEP}]
+	>=dev-python/yewtube-search-python-1.6.7[${PYTHON_USEDEP}]
 	>=net-misc/yt-dlp-2023.9.24[${PYTHON_USEDEP}]
 	dev-python/pylast[${PYTHON_USEDEP}]
 	dev-python/setuptools[${PYTHON_USEDEP}]
