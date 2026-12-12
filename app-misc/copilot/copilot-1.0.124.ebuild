@@ -1,4 +1,4 @@
-EAPI=8
+EAPI=9
 
 DESCRIPTION="The power of GitHub Copilot, now in your terminal"
 HOMEPAGE="https://github.com/github/copilot-cli"

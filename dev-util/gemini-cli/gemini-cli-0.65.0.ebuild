@@ -1,7 +1,7 @@
 # Copyright 1999-2026 Gentoo Authors
 # Distributed under the terms of the GNU General Public License v2
 
-EAPI=8
+EAPI=9
 
 MY_PV="${PV/_pre/-preview}"
 MY_PV="${MY_PV/preview[0-9]*/preview.${MY_PV##*preview}}"
