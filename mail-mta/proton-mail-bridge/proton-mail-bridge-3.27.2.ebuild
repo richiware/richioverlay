@@ -181,7 +181,8 @@ pkg_postinst() {
     elog "Go dependencies were fetched during build process."
     elog ""
     elog "To start the service:"
-    elog "  systemctl --user enable --now proton-mail-bridge.service"
+    elog "  systemctl --user enable --now proton-mail-bridge.service   (systemd)"
+    elog "  rc-update --user add proton-mail-bridge default             (OpenRC)"
     elog ""
     if use gui; then
         elog "GUI version is available as: proton-mail-bridge-gui"
