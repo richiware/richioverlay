@@ -1,0 +1,48 @@
+Generate the libfwupd struct headers before anything that includes fwupd.h.
+
+Meson does not pass generated headers through link_with, and neither the
+fwupdplugin library nor fwupdplugin_rs_dep declared libfwupd/*-struct.h, so
+libfwupdplugin, src/ and plugins/ objects had no order dependency on them and
+failed to compile in parallel builds.
+
+--- a/libfwupd/meson.build
++++ b/libfwupd/meson.build
+@@ -29,8 +29,9 @@
+ 
+ # do not use structgen as these are referenced in headers too...
+ fwupd_rs_targets = []
++fwupd_rs_h_targets = []
+ foreach fwupd_struct : fwupd_structs
+-  fwupd_rs_targets += custom_target(
++  fwupd_rs_h_target = custom_target(
+     'lib' + fwupd_struct + '.h',
+     input: fwupd_struct,
+     output: fwupd_struct.replace('.rs', '-struct.h'),
+@@ -46,6 +47,8 @@
+     install: true,
+     install_dir: join_paths(includedir, base_dir, 'libfwupd'),
+   )
++  fwupd_rs_targets += fwupd_rs_h_target
++  fwupd_rs_h_targets += fwupd_rs_h_target
+   fwupd_rs_targets += custom_target(
+     'lib' + fwupd_struct + '.c',
+     input: fwupd_struct,
+--- a/libfwupdplugin/meson.build
++++ b/libfwupdplugin/meson.build
+@@ -437,6 +437,7 @@
+ fwupdplugin = library(
+   'fwupdplugin',
+   fwupdplugin_rs_targets,
++  fwupd_rs_h_targets,
+   sources: [fwupdplugin_src, fwupdplugin_headers],
+   include_directories: [root_incdir, fwupd_incdir],
+   dependencies: [library_deps],
+@@ -452,7 +453,7 @@
+ endforeach
+ fwupdplugin_rs_dep = declare_dependency(
+   link_with: fwupdplugin,
+-  sources: fwupdplugin_rs_headers,
++  sources: [fwupdplugin_rs_headers, fwupd_rs_h_targets],
+ )
+ 
+ fwupdplugin_gir_includes = []
